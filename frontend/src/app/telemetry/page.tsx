@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { useState } from "react";
-import { Activity, Radio, Cpu, Info, X, Wifi } from "lucide-react";
+import { Activity, Radio, Cpu, Info, X, Wifi, Copy, Check } from "lucide-react";
 
 const TelemetryStream = dynamic(() => import("../components/TelemetryStream"), {
   ssr: false,
@@ -15,19 +15,16 @@ const TelemetryStream = dynamic(() => import("../components/TelemetryStream"), {
   ),
 });
 
-const REST_PAYLOAD = `POST /api/telemetry/ingest
+const REST_PAYLOAD = `POST /api/telemetry
 Content-Type: application/json
-Authorization: Bearer <your_token>
 
 {
   "sensor_id": "bldg_zone_1",
-  "timestamp": "2025-01-15T14:30:00Z",
+  "timestamp": "2026-12-07T11:30:00Z",
   "metrics": {
     "temperature_c": 22.4,
     "hvac_power_w": 10450,
-    "occupancy_count": 142,
-    "co2_ppm": 480,
-    "humidity_pct": 54
+    "occupancy_count": 142
   }
 }`;
 
@@ -50,6 +47,14 @@ buildings/{building_id}/zones/{zone_id}/telemetry
 export default function TelemetryPage() {
   const [showModal, setShowModal] = useState(false);
   const [activeTab, setActiveTab] = useState<"rest" | "mqtt">("rest");
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    const content = activeTab === "rest" ? REST_PAYLOAD : MQTT_CONFIG;
+    navigator.clipboard.writeText(content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <div className="min-h-screen bg-black text-[#f1f5f9] flex flex-col">
@@ -165,20 +170,32 @@ export default function TelemetryPage() {
             </div>
 
             {/* Tabs */}
-            <div className="flex border-b border-white/[0.06]">
-              {(["rest", "mqtt"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`px-6 py-3 text-sm font-medium transition-colors ${
-                    activeTab === tab
-                      ? "text-white border-b-2 border-[#00E5FF] font-semibold"
-                      : "text-[#94a3b8] hover:text-white"
-                  }`}
-                >
-                  {tab === "rest" ? "REST API" : "MQTT (IoT)"}
-                </button>
-              ))}
+            <div className="flex items-center justify-between border-b border-white/[0.06] pr-4">
+              <div className="flex">
+                {(["rest", "mqtt"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => {
+                      setActiveTab(tab);
+                      setCopied(false);
+                    }}
+                    className={`px-6 py-3 text-sm font-medium transition-colors ${
+                      activeTab === tab
+                        ? "text-white border-b-2 border-[#00E5FF] font-semibold"
+                        : "text-[#94a3b8] hover:text-white"
+                    }`}
+                  >
+                    {tab === "rest" ? "REST API" : "MQTT (IoT)"}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={handleCopy}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-[#94a3b8] hover:text-white transition-colors"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? "Copied" : "Copy"}
+              </button>
             </div>
 
             {/* Modal Content */}

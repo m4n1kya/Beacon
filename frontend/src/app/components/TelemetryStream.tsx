@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import {
   AreaChart,
   Area,
@@ -11,7 +11,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Pause, Play, Download } from "lucide-react";
 
 const FULL_DATA = [
   { timeIndex: 744,  month: "Jan", temperature: 15.175,  electricity: 13184787015.267 },
@@ -47,38 +47,71 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export default function TelemetryStream() {
-  const [displayData, setDisplayData] = useState(FULL_DATA.slice(0, 1));
   const [step, setStep] = useState(1);
+  const [paused, setPaused] = useState(false);
   const [done, setDone] = useState(false);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const startStream = (from = 1) => {
-    setDone(false);
-    setDisplayData(FULL_DATA.slice(0, from));
-    setStep(from);
+  const clearTimer = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  }, []);
 
+  const startTimer = useCallback(() => {
+    clearTimer();
     intervalRef.current = setInterval(() => {
       setStep((prev) => {
         const next = prev + 1;
-        if (next > FULL_DATA.length) {
-          clearInterval(intervalRef.current!);
+        if (next >= FULL_DATA.length) {
+          clearTimer();
           setDone(true);
-          return prev;
+          return FULL_DATA.length;
         }
-        setDisplayData(FULL_DATA.slice(0, next));
         return next;
       });
     }, 1200);
-  };
+  }, [clearTimer]);
 
   useEffect(() => {
-    startStream(1);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, []);
+    startTimer();
+    return () => clearTimer();
+  }, [startTimer, clearTimer]);
+
+  const togglePause = () => {
+    if (done) return;
+    if (paused) {
+      setPaused(false);
+      startTimer();
+    } else {
+      setPaused(true);
+      clearTimer();
+    }
+  };
 
   const restart = () => {
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    startStream(1);
+    clearTimer();
+    setDone(false);
+    setPaused(false);
+    setStep(1);
+    startTimer();
+  };
+
+  const displayData = FULL_DATA.slice(0, step);
+
+  const exportCsv = () => {
+    const header = "TimeIndex,Month,Temperature_C,Electricity_W\n";
+    const rows = displayData
+      .map((d) => `${d.timeIndex},${d.month},${d.temperature},${d.electricity}`)
+      .join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `beacon_telemetry_step_${step}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const current = FULL_DATA[step - 1] ?? FULL_DATA[FULL_DATA.length - 1];
@@ -87,12 +120,16 @@ export default function TelemetryStream() {
   const tempDiff = prev ? (current.temperature - prev.temperature).toFixed(2) : "0";
   const elecDiff = prev ? ((current.electricity - prev.electricity) / 1e6).toFixed(1) : "0";
 
+  const currentOcc = Math.floor(120 + current.temperature * 1.5);
+  const prevOcc = prev ? Math.floor(120 + prev.temperature * 1.5) : currentOcc;
+  const occDiff = currentOcc - prevOcc;
+
   const formatElec = (v: number) => (v / 1e9).toFixed(3) + " GW";
 
   return (
     <div className="space-y-6">
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
             label: "Live Indoor Temp",
@@ -112,16 +149,16 @@ export default function TelemetryStream() {
           },
           {
             label: "Live Occupancy",
-            value: `${Math.floor(120 + current.temperature * 1.5)} People`,
-            delta: step > 1 ? "+3 people" : "—",
-            up: true,
-            showTrend: true,
+            value: `${currentOcc} People`,
+            delta: prev ? `${occDiff >= 0 ? "+" : ""}${occDiff} people` : "Baseline",
+            up: occDiff >= 0,
+            showTrend: Boolean(prev),
             valColor: "text-[#E3F2FD]",
           },
           {
             label: "Carbon Rate",
             value: `${(current.electricity * 0.0004).toFixed(0)} kgCO₂/h`,
-            delta: `Step ${step} / ${FULL_DATA.length}`,
+            delta: `${current.month} • Step ${step} / ${FULL_DATA.length}`,
             up: false,
             showTrend: false,
             valColor: "text-[#2196F3]",
@@ -145,28 +182,49 @@ export default function TelemetryStream() {
 
       {/* Chart */}
       <div className="glass glass-hover rounded-2xl p-6">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
             <h3 className="text-sm font-semibold text-[#f1f5f9] uppercase tracking-widest">
               Real-Time Building Telemetry
             </h3>
             <p className="text-xs text-[#64748b] mt-1">Monthly EnergyPlus simulation — streaming live</p>
           </div>
-          <div className="flex items-center gap-3">
-            {!done ? (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[rgba(33,150,243,0.08)] border border-[rgba(33,150,243,0.25)] shadow-[0_0_12px_rgba(33,150,243,0.2)]">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#00E5FF] animate-pulse shadow-[0_0_6px_#00E5FF]" />
-                <span className="text-xs text-[#90CAF9] font-medium">Streaming</span>
-              </div>
-            ) : (
-              <button
-                onClick={restart}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full glass glass-hover text-xs text-[#94a3b8] hover:text-[#f1f5f9] transition-all"
-              >
-                <RefreshCw className="w-3 h-3" />
-                Restart
-              </button>
+          <div className="flex items-center gap-2.5">
+            {!done && (
+              <>
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[rgba(33,150,243,0.08)] border border-[rgba(33,150,243,0.25)] shadow-[0_0_12px_rgba(33,150,243,0.2)]">
+                  <div
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      paused ? "bg-[#94a3b8]" : "bg-[#00E5FF] animate-pulse shadow-[0_0_6px_#00E5FF]"
+                    }`}
+                  />
+                  <span className="text-xs text-[#90CAF9] font-medium">
+                    {paused ? "Paused" : "Streaming"}
+                  </span>
+                </div>
+                <button
+                  onClick={togglePause}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full glass glass-hover text-xs text-[#94a3b8] hover:text-[#f1f5f9] transition-all"
+                >
+                  {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                  {paused ? "Resume" : "Pause"}
+                </button>
+              </>
             )}
+            <button
+              onClick={exportCsv}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full glass glass-hover text-xs text-[#90CAF9] hover:text-white transition-all"
+            >
+              <Download className="w-3 h-3" />
+              CSV
+            </button>
+            <button
+              onClick={restart}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full glass glass-hover text-xs text-[#94a3b8] hover:text-[#f1f5f9] transition-all"
+            >
+              <RefreshCw className="w-3 h-3" />
+              Restart
+            </button>
           </div>
         </div>
 
