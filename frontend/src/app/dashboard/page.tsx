@@ -24,45 +24,14 @@ import {
   Download,
   SlidersHorizontal,
 } from "lucide-react";
-
-interface ResultsPayload {
-  project?: string;
-  baseline: {
-    outdoor_temperature: number;
-    building_electricity: number;
-    facility_electricity: number;
-  };
-  optimized: {
-    outdoor_temperature: number;
-    building_electricity: number;
-    facility_electricity: number;
-  };
-  savings_percent: number;
-  recommended_temperature: number;
-}
-
-const DEFAULT_RESULTS: ResultsPayload = {
-  project: "BEACON",
-  baseline: { outdoor_temperature: 25.58, building_electricity: 257872140000, facility_electricity: 377653423039.6244 },
-  optimized: { outdoor_temperature: 25.58, building_electricity: 257872140000, facility_electricity: 364161184778.8737 },
-  savings_percent: 3.57265085859821,
-  recommended_temperature: 25.0,
-};
-
-const TELEMETRY = [
-  { month: "Jan", temperature: 15.18, electricity: 13.18 },
-  { month: "Feb", temperature: 15.96, electricity: 12.14 },
-  { month: "Mar", temperature: 24.58, electricity: 13.85 },
-  { month: "Apr", temperature: 31.33, electricity: 14.75 },
-  { month: "May", temperature: 27.56, electricity: 16.71 },
-  { month: "Jun", temperature: 31.31, electricity: 16.56 },
-  { month: "Jul", temperature: 26.03, electricity: 18.90 },
-  { month: "Aug", temperature: 28.88, electricity: 17.53 },
-  { month: "Sep", temperature: 29.19, electricity: 15.92 },
-  { month: "Oct", temperature: 21.30, electricity: 16.29 },
-  { month: "Nov", temperature: 17.31, electricity: 13.32 },
-  { month: "Dec", temperature: 12.88, electricity: 12.92 },
-];
+import {
+  BASELINE_SETPOINT_C,
+  BUILDING_INFO,
+  DASHBOARD_TELEMETRY,
+  SIMULATION_RESULTS,
+  SimulationResults,
+  formatEnergy,
+} from "@/lib/beaconData";
 
 const PIE_COLORS = ["#1a1a1a", "#00E5FF"];
 
@@ -73,33 +42,15 @@ const PIPELINE_STEPS = [
   { num: "04", title: "Validation", desc: "Results verification & reporting", icon: CheckCircle },
 ];
 
-const BUILDING_INFO = [
-  ["Simulation Engine", "EnergyPlus 26.1"],
-  ["Weather File", "weather.epw"],
-  ["Outdoor Temperature", "25.58 °C"],
-  ["Cooling Setpoint (Baseline)", "23.9 °C"],
-  ["Cooling Setpoint (Optimized)", "25.0 °C"],
-  ["HVAC Status", "Operational"],
-  ["Optimization Mode", "Closed Loop"],
-];
-
-const BASELINE_SETPOINT = 23.9;
-
-const fmt = (v: number) => {
-  if (v > 1e9) return (v / 1e9).toFixed(2) + " GJ";
-  if (v > 1e6) return (v / 1e6).toFixed(2) + " MJ";
-  return v.toFixed(2) + " J";
-};
-
 export default function DashboardPage() {
-  const [results, setResults] = useState<ResultsPayload>(DEFAULT_RESULTS);
+  const [results, setResults] = useState<SimulationResults>(SIMULATION_RESULTS);
   const [simSetpoint, setSimSetpoint] = useState<number>(25.0);
 
   useEffect(() => {
     let active = true;
     fetch("/api/results")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: ResultsPayload | null) => {
+      .then((data: SimulationResults | null) => {
         if (active && data?.baseline && data?.optimized) {
           setResults(data);
         }
@@ -119,10 +70,10 @@ export default function DashboardPage() {
 
   // Calibrated sensitivity curve anchored to verified 23.9°C -> 25.0°C (+1.1°C = 3.57265% reduction)
   const sensitivityPerDeg =
-    results.savings_percent / (results.recommended_temperature - BASELINE_SETPOINT);
+    results.savings_percent / (results.recommended_temperature - BASELINE_SETPOINT_C);
   const projectedSavingsPct = Math.max(
     -5,
-    (simSetpoint - BASELINE_SETPOINT) * sensitivityPerDeg
+    (simSetpoint - BASELINE_SETPOINT_C) * sensitivityPerDeg
   );
   const baselineGJ = results.baseline.facility_electricity / 1e9;
   const projectedGJ = baselineGJ * (1 - projectedSavingsPct / 100);
@@ -172,8 +123,8 @@ export default function DashboardPage() {
 
         {/* KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <KPICard label="Baseline Energy" value={fmt(results.baseline.facility_electricity)} accent="white" sub="Facility electricity" delay={0} />
-          <KPICard label="Optimized Energy" value={fmt(results.optimized.facility_electricity)} accent="cyan" sub="Facility electricity" delay={100} />
+          <KPICard label="Baseline Energy" value={formatEnergy(results.baseline.facility_electricity)} accent="white" sub="Facility electricity" delay={0} />
+          <KPICard label="Optimized Energy" value={formatEnergy(results.optimized.facility_electricity)} accent="cyan" sub="Facility electricity" delay={100} />
           <KPICard label="Total Energy Savings" value={`${results.savings_percent.toFixed(2)}%`} accent="cyan" trend="up" trendValue={`${results.savings_percent.toFixed(2)}%`} delay={200} />
           <KPICard label="Recommended Setpoint" value={`${results.recommended_temperature.toFixed(1)}°C`} accent="sky" sub="HVAC cooling setpoint" delay={300} />
         </div>
@@ -192,7 +143,7 @@ export default function DashboardPage() {
         {/* Annual telemetry + donut row */}
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
-            <EnergyChart data={TELEMETRY} title="Annual Energy & Temperature Profile" />
+            <EnergyChart data={DASHBOARD_TELEMETRY} title="Annual Energy & Temperature Profile" />
           </div>
 
           {/* Donut + AI score */}
