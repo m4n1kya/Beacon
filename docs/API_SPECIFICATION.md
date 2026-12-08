@@ -4,6 +4,26 @@ The **BEACON** platform exposes RESTful Edge endpoints hosted on global serverle
 
 ---
 
+## 0. Edge Health Check
+
+### `GET /api/health`
+Reports service readiness, dataset availability, and active Edge endpoints (`Cache-Control: no-store`).
+
+#### Response Schema (`200 OK`)
+```json
+{
+  "status": "healthy",
+  "service": "beacon-edge-api",
+  "version": "2.0.0",
+  "dataset_points": 12,
+  "recommended_setpoint_c": 25.0,
+  "endpoints": ["/api/health", "/api/results", "/api/telemetry"],
+  "timestamp": "2026-12-08T06:50:00.000Z"
+}
+```
+
+---
+
 ## 1. Verified Results Endpoint
 
 ### `GET /api/results`
@@ -116,3 +136,16 @@ For high-frequency edge sensor telemetry, BEACON supports streaming via MQTT ove
 - **Port:** `8883` (MQTTS with TLS 1.3)
 - **Topic Schema:** `buildings/{building_id}/zones/{zone_id}/telemetry`
 - **QoS Level:** `1` (At least once delivery)
+
+---
+
+## 4. Production HTTP Security Headers
+
+All routes served by the Next.js frontend enforce hardened security headers via `next.config.ts`:
+
+| Header | Value |
+| :--- | :--- |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |

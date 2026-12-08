@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, Radio, Cpu, Info, X, Wifi, Copy, Check } from "lucide-react";
 
 const TelemetryStream = dynamic(() => import("../components/TelemetryStream"), {
@@ -48,6 +48,15 @@ export default function TelemetryPage() {
   const [showModal, setShowModal] = useState(false);
   const [activeTab, setActiveTab] = useState<"rest" | "mqtt">("rest");
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showModal]);
 
   const handleCopy = () => {
     const content = activeTab === "rest" ? REST_PAYLOAD : MQTT_CONFIG;
@@ -149,6 +158,12 @@ export default function TelemetryPage() {
       {/* API Integration Modal */}
       {showModal && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="api-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowModal(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-6"
           style={{ backgroundColor: "rgba(0,0,0,0.85)", backdropFilter: "blur(12px)" }}
         >
@@ -156,13 +171,16 @@ export default function TelemetryPage() {
             {/* Modal Header */}
             <div className="flex items-center justify-between p-6 border-b border-white/[0.06]">
               <div>
-                <h2 className="text-lg font-semibold text-[#f1f5f9]">API Integration Guide</h2>
+                <h2 id="api-modal-title" className="text-lg font-semibold text-[#f1f5f9]">
+                  API Integration Guide
+                </h2>
                 <p className="text-sm text-[#94a3b8] mt-0.5">
                   Connect your sensors to the BEACON telemetry endpoint
                 </p>
               </div>
               <button
                 onClick={() => setShowModal(false)}
+                aria-label="Close API integration modal"
                 className="p-2 rounded-lg hover:bg-white/[0.06] text-[#94a3b8] hover:text-[#f1f5f9] transition-colors"
               >
                 <X className="w-5 h-5" />
